@@ -1,0 +1,17 @@
+{
+  "name": "Rosa de los Vientos",
+  "short_name": "Rosa",
+  "description": "Brújula con rosa de los vientos que marca de dónde viene el viento donde estás.",
+  "lang": "es-AR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080c11",
+  "theme_color": "#080c11",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

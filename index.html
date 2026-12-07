@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Rosa de los Vientos</title>
+<meta name="claude:search" content="Brújula de rosa de los vientos para teléfono que muestra de qué dirección viene el viento en el lugar donde estás. La rosa gira con la brújula del teléfono y una flecha marca el rumbo de origen del viento, con velocidad, ráfagas y escala Beaufort. Corrige la declinación magnética con el modelo WMM2025 y toma los datos de viento de Open-Meteo. También llamada compás de viento, veleta digital o wind compass.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080c11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rosa de los Vientos">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Instrumento de navegación nocturno: fondo tinta, latón para el norte, aguamarina para el viento.
+   Una sola columna centrada; la rosa manda y todo lo demás se lee debajo. */
+:root{
+  --ink:#080c11; --panel:#101722; --panel-2:#17202d; --line:#25313f;
+  --chalk:#e9f0f7; --steel:#8095ac; --muted:#9db0c6;
+  --brass:#e3a83c; --wind:#3fdcc4; --alert:#ff8661;
+  --f-disp:'IBM Plex Sans Condensed',"Helvetica Neue",Arial,sans-serif;
+  --f-body:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --f-num:'IBM Plex Mono',ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--ink);color:var(--chalk);font-family:var(--f-body);
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;overscroll-behavior-y:none}
+:focus-visible{outline:2px solid var(--wind);outline-offset:3px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="app">
+<style>
+.app{max-width:460px;margin:0 auto;padding:
+  calc(env(safe-area-inset-top) + 14px) max(16px,env(safe-area-inset-left))
+  calc(env(safe-area-inset-bottom) + 28px) max(16px,env(safe-area-inset-right));
+  display:flex;flex-direction:column;gap:18px}
+</style>
+
+<header class="top">
+  <style>
+  .top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .top h1{margin:0;font-family:var(--f-disp);font-weight:700;font-size:15px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--steel)}
+  .lugar{margin:3px 0 0;font-size:19px;font-weight:600;line-height:1.2;text-wrap:balance}
+  .sello{margin:3px 0 0;font-size:12.5px;color:var(--muted);font-family:var(--f-num)}
+  .recargar{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);
+    background:var(--panel);color:var(--steel);display:grid;place-items:center;cursor:pointer}
+  .recargar:active{background:var(--panel-2)}
+  .recargar svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;
+    stroke-linecap:round;stroke-linejoin:round}
+  .recargar.girando svg{animation:giro 1s linear infinite}
+  @keyframes giro{to{transform:rotate(360deg)}}
+  </style>
+  <div>
+    <h1>Rosa de los vientos</h1>
+    <p class="lugar" id="lugar">Tocá para empezar</p>
+    <p class="sello" id="sello">Sin datos todavía</p>
+  </div>
+  <button class="recargar" id="recargar" type="button" title="Actualizar" aria-label="Actualizar datos de viento">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-.6 4"/><path d="M20 4v7h-7"/></svg>
+  </button>
+</header>
+
+<section class="rosa-caja" aria-label="Rosa de los vientos">
+  <style>
+  .rosa-caja{position:relative;width:100%;aspect-ratio:1/1}
+  .rosa-caja svg{width:100%;height:100%;display:block}
+  .tick{stroke:var(--steel)}
+  .num{font-family:var(--f-disp);font-weight:600;fill:var(--steel);font-size:7px;letter-spacing:.06em}
+  .card{font-family:var(--f-disp);font-weight:700;fill:var(--chalk);font-size:13px;letter-spacing:.04em}
+  .card.n{fill:var(--brass);font-size:15px}
+  .semi{font-family:var(--f-disp);font-weight:600;fill:var(--steel);font-size:8.5px;letter-spacing:.04em}
+  .punta-clara{fill:#cfdcea}
+  .punta-oscura{fill:#2d3a4a}
+  .punta-norte{fill:var(--brass)}
+  #capa-rosa{transform-origin:0 0}
+  .sin-brujula #capa-viento{opacity:.5}
+  .disco{fill:var(--ink);stroke:var(--line);stroke-width:1}
+  .lbl-mini{font-family:var(--f-disp);font-weight:600;fill:var(--steel);font-size:5.4px;letter-spacing:.17em}
+  .lbl-card{font-family:var(--f-disp);font-weight:700;fill:var(--brass);font-size:21px;letter-spacing:.02em}
+  .lbl-gr{font-family:var(--f-num);font-weight:600;fill:var(--chalk);font-size:9px}
+  .indice{fill:var(--brass)}
+  .vector{stroke:var(--wind);stroke-linecap:round}
+  .vector-suave{stroke:var(--wind);opacity:.4;stroke-linecap:round}
+  .vector-cabeza{fill:var(--wind);opacity:.55}
+  .vector-origen{fill:var(--wind)}
+  .banda{fill:var(--wind);opacity:.17}
+  </style>
+
+  <svg id="rosa" viewBox="-100 -100 200 200" role="img"
+       aria-labelledby="rosa-tit"><title id="rosa-tit">Rosa de los vientos orientada con la brújula del teléfono</title>
+    <circle cx="0" cy="0" r="96.5" fill="var(--panel)" stroke="var(--line)" stroke-width="1"/>
+    <circle cx="0" cy="0" r="79" fill="none" stroke="var(--line)" stroke-width="1"/>
+
+    <g id="capa-rosa">
+      <g id="banda-viento"></g>
+      <g id="ticks"></g>
+      <g id="rotulos"></g>
+      <g id="estrella"></g>
+      <g id="capa-viento"></g>
+    </g>
+
+    <!-- fijos: no giran con la carta -->
+    <circle class="disco" cx="0" cy="0" r="33"/>
+    <text class="lbl-mini" x="0" y="-17" text-anchor="middle">VIENE DEL</text>
+    <text class="lbl-card" id="t-cardinal" x="0" y="5" text-anchor="middle">—</text>
+    <text class="lbl-gr" id="t-grados" x="0" y="20" text-anchor="middle">sin dato</text>
+    <path class="indice" d="M0,-80.5 l5.4,-9.2 h-10.8 Z"/>
+  </svg>
+</section>
+
+<section class="lectura" id="lectura">
+  <style>
+  .lectura{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+  .ficha{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:11px 10px 12px;
+    min-width:0;text-align:center}
+  .ficha dt{font-family:var(--f-disp);font-weight:600;font-size:10px;letter-spacing:.13em;
+    text-transform:uppercase;color:var(--steel);margin:0}
+  .ficha dd{margin:6px 0 0;font-family:var(--f-num);font-weight:600;font-size:24px;line-height:1;color:var(--chalk)}
+  .ficha dd small{display:block;font-family:var(--f-body);font-weight:500;font-size:11px;
+    letter-spacing:.02em;color:var(--muted);margin-top:5px}
+  .ficha.toque{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .ficha.toque:active{background:var(--panel-2)}
+  .ficha.rafaga dd{color:var(--alert)}
+  .ficha.rumbo dd{color:var(--brass)}
+  </style>
+  <dl class="ficha toque" id="ficha-vel" title="Tocá para cambiar la unidad">
+    <dt>Viento</dt><dd id="t-vel">—<small id="t-unidad">km/h</small></dd>
+  </dl>
+  <dl class="ficha rafaga toque" id="ficha-raf" title="Tocá para cambiar la unidad">
+    <dt>Ráfagas</dt><dd id="t-raf">—<small id="t-unidad-raf">km/h</small></dd>
+  </dl>
+  <dl class="ficha rumbo">
+    <dt>Mirás al</dt><dd id="t-rumbo">—<small id="t-rumbo-card">activá la brújula</small></dd>
+  </dl>
+</section>
+
+<p class="fuerza" id="fuerza" hidden>
+  <style>
+  .fuerza{margin:-4px 0 0;text-align:center;font-size:13.5px;color:var(--muted)}
+  .fuerza b{font-family:var(--f-disp);font-weight:700;font-size:14px;letter-spacing:.07em;
+    text-transform:uppercase;color:var(--chalk)}
+  .fuerza[hidden]{display:none}
+  </style>
+</p>
+
+<section class="nombre-viento" id="nombre-viento" hidden>
+  <style>
+  .nombre-viento{display:flex;gap:12px;align-items:center;background:var(--panel);
+    border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:12px;padding:12px 14px}
+  .nombre-viento strong{font-family:var(--f-disp);font-weight:700;font-size:16px;letter-spacing:.04em;
+    color:var(--brass);display:block}
+  .nombre-viento span{font-size:13px;color:var(--muted);line-height:1.45}
+  </style>
+  <div><strong id="nv-titulo"></strong><span id="nv-texto"></span></div>
+</section>
+
+<section class="aviso" id="aviso" hidden>
+  <style>
+  .aviso{background:#1b1410;border:1px solid #4a3221;border-radius:12px;padding:12px 14px;
+    font-size:13px;line-height:1.5;color:#f0d2b6}
+  .aviso b{color:var(--alert)}
+  .aviso button{margin-top:9px;background:var(--panel-2);color:var(--chalk);border:1px solid var(--line);
+    border-radius:9px;padding:7px 13px;font:inherit;font-size:13px;cursor:pointer}
+  </style>
+  <div id="aviso-texto"></div>
+</section>
+
+<section class="horas" aria-label="Próximas horas">
+  <style>
+  .horas h2{font-family:var(--f-disp);font-weight:600;font-size:11px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--steel);margin:0 0 9px}
+  .pista{display:flex;gap:7px;overflow-x:auto;scroll-snap-type:x mandatory;
+    padding-bottom:6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .pista::-webkit-scrollbar{display:none}
+  .hora{flex:0 0 58px;min-width:0;scroll-snap-align:start;background:var(--panel);
+    border:1px solid var(--line);border-radius:11px;padding:9px 4px 10px;text-align:center}
+  .hora .h{font-family:var(--f-num);font-size:11px;color:var(--muted)}
+  .hora svg{width:24px;height:24px;margin:5px auto 3px;display:block}
+  .hora .f{fill:var(--wind)}
+  .hora .d{font-family:var(--f-disp);font-weight:700;font-size:11px;color:var(--chalk);letter-spacing:.03em}
+  .hora .v{font-family:var(--f-num);font-size:12px;color:var(--muted);margin-top:2px}
+  .pie-pista{margin:7px 0 0;font-size:11.5px;color:var(--steel)}
+  .horas.vacio{display:none}
+  </style>
+  <h2>Próximas horas</h2>
+  <div class="pista" id="pista"></div>
+  <p class="pie-pista">La flecha apunta hacia dónde sopla. La letra es de dónde viene.</p>
+</section>
+
+<footer class="pie">
+  <style>
+  .pie{border-top:1px solid var(--line);padding-top:14px;font-size:12px;color:var(--steel);line-height:1.6}
+  .pie p{margin:0 0 6px}
+  .pie a{color:var(--muted)}
+  .pie details{margin-top:10px}
+  .pie summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+  .ajuste{display:flex;align-items:center;gap:11px;margin-top:11px}
+  .ajuste input{flex:1;accent-color:var(--brass)}
+  .ajuste output{font-family:var(--f-num);font-size:13px;color:var(--chalk);min-width:46px;text-align:right}
+  .ajuste button{background:var(--panel-2);color:var(--muted);border:1px solid var(--line);
+    border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+  </style>
+  <p id="pie-dec">Declinación magnética: pendiente de ubicación.</p>
+  <p>Viento: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>.
+     Declinación: modelo WMM2025 (NOAA/NCEI y BGS), calculada en el teléfono.</p>
+  <details>
+    <summary>Calibración fina</summary>
+    <p style="margin-top:9px">Si la rosa no coincide con una referencia que conocés, corregí acá.
+       Un imán en la funda o estar cerca de metal desvían la brújula.</p>
+    <div class="ajuste">
+      <input type="range" id="ajuste" min="-30" max="30" step="0.5" value="0"
+             aria-label="Corrección manual del rumbo en grados">
+      <output id="ajuste-val">0,0°</output>
+      <button type="button" id="ajuste-cero">Cero</button>
+    </div>
+  </details>
+</footer>
+
+</div>
+
+<div class="arranque" id="arranque">
+  <style>
+  .arranque{position:fixed;inset:0;background:rgba(8,12,17,.9);backdrop-filter:blur(6px);
+    display:grid;place-items:center;padding:28px;z-index:10}
+  .arranque[hidden]{display:none}
+  .arranque .caja{max-width:330px;text-align:center}
+  .arranque h2{font-family:var(--f-disp);font-weight:700;font-size:23px;margin:0 0 10px;letter-spacing:.02em}
+  .arranque p{margin:0 0 20px;font-size:14.5px;line-height:1.55;color:var(--muted)}
+  .arranque button{width:100%;background:var(--brass);color:#1a1205;border:0;border-radius:13px;
+    padding:15px 18px;font-family:var(--f-disp);font-weight:700;font-size:16px;letter-spacing:.05em;
+    text-transform:uppercase;cursor:pointer}
+  .arranque button:active{filter:brightness(.92)}
+  .arranque .chico{margin:14px 0 0;font-size:12px;color:var(--steel)}
+  </style>
+  <div class="caja">
+    <h2>Activar la brújula</h2>
+    <p>Necesita la brújula y la ubicación del teléfono. Todo se calcula acá; nada se guarda en ningún servidor.</p>
+    <button type="button" id="btn-arranque">Empezar</button>
+    <p class="chico">Sostené el teléfono horizontal, como un mapa.</p>
+  </div>
+</div>
+
+<script src="wmm.js"></script>
+<script>
+(function () {
+'use strict';
+
+var $ = function (id) { return document.getElementById(id); };
+var TAU = Math.PI * 2;
+var rad = function (g) { return g * Math.PI / 180; };
+var norm = function (g) { return ((g % 360) + 360) % 360; };
+
+var CARD16 = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'];
+function cardinal(g) { return CARD16[Math.round(norm(g) / 22.5) % 16]; }
+
+var BEAUFORT = [
+  [1,'Calma'],[6,'Ventolina'],[12,'Brisa muy débil'],[20,'Brisa débil'],[29,'Brisa moderada'],
+  [39,'Brisa fresca'],[50,'Brisa fuerte'],[62,'Viento fuerte'],[75,'Temporal'],[89,'Temporal fuerte'],
+  [103,'Temporal duro'],[118,'Temporal muy duro'],[1e9,'Huracán']
+];
+function beaufort(kmh) {
+  for (var i = 0; i < BEAUFORT.length; i++) if (kmh < BEAUFORT[i][0]) return { n: i, txt: BEAUFORT[i][1] };
+  return { n: 12, txt: 'Huracán' };
+}
+
+/* Vientos con nombre propio en el Río de la Plata y la Pampa. Solo dentro del país. */
+var VIENTOS = [
+  { d:[202.5,247.5], t:'Pampero', s:'Entra del sudoeste después de un frente. Seco, frío y de golpe: baja la temperatura y limpia el cielo.' },
+  { d:[112.5,157.5], t:'Sudestada', s:'Del sudeste sobre el Río de la Plata. Húmeda y persistente, empuja el agua contra la costa y suele traer lluvia.' },
+  { d:[337.5,360],   t:'Viento norte', s:'Del norte: cálido y húmedo, cargado. Suele anunciar inestabilidad antes de que rote al sur.' },
+  { d:[0,22.5],      t:'Viento norte', s:'Del norte: cálido y húmedo, cargado. Suele anunciar inestabilidad antes de que rote al sur.' }
+];
+function enArgentina(lat, lon) { return lat < -21 && lat > -56 && lon < -52 && lon > -74; }
+function vientoNombrado(dir, lat, lon) {
+  if (!enArgentina(lat, lon)) return null;
+  var d = norm(dir);
+  for (var i = 0; i < VIENTOS.length; i++) {
+    if (d >= VIENTOS[i].d[0] && d < VIENTOS[i].d[1]) return VIENTOS[i];
+  }
+  return null;
+}
+
+var UNIDADES = [
+  { k:'kmh', lbl:'km/h', f:function(v){ return v; } },
+  { k:'kn',  lbl:'nudos', f:function(v){ return v / 1.852; } },
+  { k:'ms',  lbl:'m/s',  f:function(v){ return v / 3.6; } }
+];
+
+/* ---------- estado ---------- */
+var S = {
+  lat:null, lon:null, lugar:null, dec:0,
+  viento:null,          // {dir, vel, raf, temp, hora}
+  horas:[],
+  rumboMag:null,        // rumbo magnético crudo del teléfono
+  suave:null,           // rumbo suavizado (radianes)
+  desenrollado:0, ultimo:0,
+  ajuste:0, unidad:0,
+  brujula:false, pedido:false
+};
+
+function guardar(k, v) { try { localStorage.setItem('rosa.' + k, JSON.stringify(v)); } catch (e) {} }
+function leer(k) { try { var v = localStorage.getItem('rosa.' + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+
+/* ---------- dibujo de la carta ---------- */
+function svgEl(t, attrs) {
+  var e = document.createElementNS('http://www.w3.org/2000/svg', t);
+  for (var a in attrs) e.setAttribute(a, attrs[a]);
+  return e;
+}
+function pol(g, r) { var a = rad(g - 90); return [Math.cos(a) * r, Math.sin(a) * r]; }
+
+function dibujarCarta() {
+  var ticks = $('ticks'), rot = $('rotulos'), est = $('estrella');
+  var g, p1, p2, largo, ancho, op;
+
+  for (g = 0; g < 360; g += 2) {
+    if (g % 30 === 0) { largo = 14; ancho = 1.4; op = 1; }
+    else if (g % 10 === 0) { largo = 9; ancho = 1; op = .85; }
+    else { largo = 5; ancho = .6; op = .45; }
+    p1 = pol(g, 96.5 - largo); p2 = pol(g, 96.5);
+    ticks.appendChild(svgEl('line', {
+      x1:p1[0].toFixed(2), y1:p1[1].toFixed(2), x2:p2[0].toFixed(2), y2:p2[1].toFixed(2),
+      'class':'tick', 'stroke-width':ancho, 'stroke-opacity':op
+    }));
+  }
+
+  for (g = 0; g < 360; g += 30) {
+    if (g % 90 === 0) continue;
+    var pn = pol(g, 75);
+    var txt = svgEl('text', { x:pn[0].toFixed(2), y:(pn[1] + 2.4).toFixed(2), 'class':'num', 'text-anchor':'middle' });
+    txt.setAttribute('transform', 'rotate(' + g + ' ' + pn[0].toFixed(2) + ' ' + pn[1].toFixed(2) + ')');
+    txt.textContent = (g < 100 ? '0' : '') + g;
+    rot.appendChild(txt);
+  }
+
+  var cards = [[0,'N','card n'],[90,'E','card'],[180,'S','card'],[270,'O','card']];
+  var semis = [[45,'NE'],[135,'SE'],[225,'SO'],[315,'NO']];
+  cards.forEach(function (c) {
+    var pc = pol(c[0], 65);
+    var t = svgEl('text', { x:pc[0].toFixed(2), y:(pc[1] + 4.8).toFixed(2), 'class':c[2], 'text-anchor':'middle' });
+    t.setAttribute('transform', 'rotate(' + c[0] + ' ' + pc[0].toFixed(2) + ' ' + pc[1].toFixed(2) + ')');
+    t.textContent = c[1];
+    rot.appendChild(t);
+  });
+  semis.forEach(function (c) {
+    var pc = pol(c[0], 65);
+    var t = svgEl('text', { x:pc[0].toFixed(2), y:(pc[1] + 3).toFixed(2), 'class':'semi', 'text-anchor':'middle' });
+    t.setAttribute('transform', 'rotate(' + c[0] + ' ' + pc[0].toFixed(2) + ' ' + pc[1].toFixed(2) + ')');
+    t.textContent = c[1];
+    rot.appendChild(t);
+  });
+
+  // estrella de ocho puntas, cada punta partida en dos medias para dar relieve
+  function punta(angulo, largoP, ancho, norte) {
+    var pt = pol(angulo, largoP);
+    var iz = pol(angulo - 90, ancho);
+    var de = pol(angulo + 90, ancho);
+    est.appendChild(svgEl('path', {
+      d:'M0,0 L' + iz[0].toFixed(2) + ',' + iz[1].toFixed(2) + ' L' + pt[0].toFixed(2) + ',' + pt[1].toFixed(2) + ' Z',
+      'class':norte ? 'punta-norte' : 'punta-clara'
+    }));
+    est.appendChild(svgEl('path', {
+      d:'M0,0 L' + de[0].toFixed(2) + ',' + de[1].toFixed(2) + ' L' + pt[0].toFixed(2) + ',' + pt[1].toFixed(2) + ' Z',
+      'class':'punta-oscura'
+    }));
+  }
+  [45,135,225,315].forEach(function (a) { punta(a, 36, 5.5, false); });
+  [90,180,270].forEach(function (a) { punta(a, 57, 7.5, false); });
+  punta(0, 57, 7.5, true);
+}
+
+function dibujarVector(dirDesde) {
+  var capa = $('capa-viento'), banda = $('banda-viento');
+  capa.textContent = ''; banda.textContent = '';
+  if (dirDesde === null || dirDesde === undefined) return;
+
+  var a0 = dirDesde - 11, a1 = dirDesde + 11;
+  var b0 = pol(a0, 96.5), b1 = pol(a1, 96.5), c0 = pol(a0, 79), c1 = pol(a1, 79);
+  banda.appendChild(svgEl('path', {
+    d:'M' + b0[0].toFixed(2) + ',' + b0[1].toFixed(2) +
+      ' A96.5,96.5 0 0,1 ' + b1[0].toFixed(2) + ',' + b1[1].toFixed(2) +
+      ' L' + c1[0].toFixed(2) + ',' + c1[1].toFixed(2) +
+      ' A79,79 0 0,0 ' + c0[0].toFixed(2) + ',' + c0[1].toFixed(2) + ' Z',
+    'class':'banda'
+  }));
+
+  var cola = pol(dirDesde, 74);
+  var alCentro = pol(dirDesde, 35);
+  capa.appendChild(svgEl('line', {
+    x1:cola[0].toFixed(2), y1:cola[1].toFixed(2), x2:alCentro[0].toFixed(2), y2:alCentro[1].toFixed(2),
+    'class':'vector', 'stroke-width':5
+  }));
+  capa.appendChild(svgEl('circle', { cx:cola[0].toFixed(2), cy:cola[1].toFixed(2), r:4.6, 'class':'vector-origen' }));
+
+  var op = dirDesde + 180;
+  var s0 = pol(op, 35), s1 = pol(op, 56);
+  capa.appendChild(svgEl('line', {
+    x1:s0[0].toFixed(2), y1:s0[1].toFixed(2), x2:s1[0].toFixed(2), y2:s1[1].toFixed(2),
+    'class':'vector-suave', 'stroke-width':3.4
+  }));
+  var pa = pol(op, 66), pb = pol(op - 7, 55), pc = pol(op + 7, 55);
+  capa.appendChild(svgEl('path', {
+    d:'M' + pa[0].toFixed(2) + ',' + pa[1].toFixed(2) + ' L' + pb[0].toFixed(2) + ',' + pb[1].toFixed(2) +
+      ' L' + pc[0].toFixed(2) + ',' + pc[1].toFixed(2) + ' Z',
+    'class':'vector-cabeza'
+  }));
+}
+
+/* ---------- render ---------- */
+var num = function (v, d) {
+  return v.toLocaleString('es-AR', { minimumFractionDigits:d || 0, maximumFractionDigits:d || 0 });
+};
+
+function pintarViento() {
+  var v = S.viento;
+  if (!v || typeof v.dir !== 'number' || typeof v.vel !== 'number') return;
+  // La API da el rumbo respecto del norte geográfico; la brújula mide el magnético.
+  var dirMag = norm(v.dir - S.dec);
+  dibujarVector(dirMag);
+
+  $('t-cardinal').textContent = cardinal(v.dir);
+  $('t-grados').textContent = num(Math.round(norm(v.dir))) + '°';
+
+  var u = UNIDADES[S.unidad];
+  $('t-vel').firstChild.nodeValue = num(u.f(v.vel), u.k === 'kmh' ? 0 : 1);
+  $('t-unidad').textContent = u.lbl;
+  $('t-raf').firstChild.nodeValue = v.raf === null ? '—' : num(u.f(v.raf), u.k === 'kmh' ? 0 : 1);
+  $('t-unidad-raf').textContent = u.lbl;
+  var b = beaufort(v.vel);
+  $('fuerza').innerHTML = '<b>Fuerza ' + b.n + '</b> · ' + b.txt;
+  $('fuerza').hidden = false;
+
+  var nv = vientoNombrado(v.dir, S.lat, S.lon);
+  if (nv) {
+    $('nv-titulo').textContent = nv.t;
+    $('nv-texto').textContent = nv.s;
+    $('nombre-viento').hidden = false;
+  } else {
+    $('nombre-viento').hidden = true;
+  }
+
+  if (v.hora) {
+    var h = new Date(v.hora);
+    $('sello').textContent = 'Medición de las ' +
+      h.toLocaleTimeString('es-AR', { hour:'2-digit', minute:'2-digit', hour12:false }) + ' h' +
+      (v.temp !== null ? ' · ' + num(v.temp, 1) + ' °C' : '');
+  }
+}
+
+function pintarHoras() {
+  var pista = $('pista');
+  pista.textContent = '';
+  if (!S.horas.length) { pista.parentNode.classList.add('vacio'); return; }
+  pista.parentNode.classList.remove('vacio');
+  S.horas.forEach(function (h) {
+    var d = document.createElement('div');
+    d.className = 'hora';
+    var hora = new Date(h.t);
+    var u = UNIDADES[S.unidad];
+    d.innerHTML =
+      '<div class="h">' + hora.toLocaleTimeString('es-AR', { hour:'2-digit', minute:'2-digit', hour12:false }) + '</div>' +
+      '<svg viewBox="-12 -12 24 24" aria-hidden="true"><g transform="rotate(' + (norm(h.dir + 180)).toFixed(1) + ')">' +
+      '<path class="f" d="M0,-9 L4.2,2.2 L0,-0.6 L-4.2,2.2 Z"/></g></svg>' +
+      '<div class="d">' + cardinal(h.dir) + '</div>' +
+      '<div class="v">' + num(u.f(h.vel), u.k === 'kmh' ? 0 : 1) + '</div>';
+    pista.appendChild(d);
+  });
+}
+
+function pintarRumbo() {
+  if (!S.brujula || S.rumboMag === null) return;
+  var verdadero = norm(S.rumboMag + S.dec);
+  $('t-rumbo').firstChild.nodeValue = num(Math.round(verdadero)) + '°';
+  $('t-rumbo-card').textContent = cardinal(verdadero) + ' geográfico';
+}
+
+function pintarPie() {
+  if (S.lat === null) return;
+  var signo = S.dec >= 0 ? 'E' : 'O';
+  $('pie-dec').textContent = 'Declinación magnética acá: ' + num(Math.abs(S.dec), 1) + '° ' + signo +
+    '. Ya está aplicada, la rosa apunta al norte geográfico.';
+}
+
+/* ---------- animación ---------- */
+function lazo() {
+  requestAnimationFrame(lazo);
+  var capa = $('capa-rosa');
+  if (!S.brujula || S.suave === null) { capa.setAttribute('transform', 'rotate(0)'); return; }
+  var objetivo = norm(S.suave * 180 / Math.PI + S.ajuste);
+  var delta = ((objetivo - S.ultimo + 540) % 360) - 180;
+  S.ultimo = objetivo;
+  S.desenrollado += delta;
+  capa.setAttribute('transform', 'rotate(' + (-S.desenrollado).toFixed(2) + ')');
+}
+
+/* ---------- sensores ---------- */
+function anguloPantalla() {
+  if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+  if (typeof window.orientation === 'number') return window.orientation;
+  return 0;
+}
+
+function onOrientacion(e) {
+  var h = null;
+  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
+    h = e.webkitCompassHeading;                 // iOS: rumbo magnético, horario
+  } else if (e.absolute === true && typeof e.alpha === 'number' && e.alpha !== null) {
+    h = 360 - e.alpha;                          // alpha va antihorario desde el norte magnético
+  }
+  if (h === null) return;
+
+  h = norm(h + anguloPantalla());
+  S.rumboMag = h;
+  if (!S.brujula) {
+    S.brujula = true;
+    document.body.classList.remove('sin-brujula');
+    limpiar('brujula');
+    S.suave = rad(h); S.ultimo = h; S.desenrollado = h;
+  } else {
+    // suavizado circular: promedia en el círculo, así 359° y 1° no se pelean
+    var a = 0.82, o = S.suave, n = rad(h);
+    S.suave = Math.atan2(a * Math.sin(o) + (1 - a) * Math.sin(n),
+                         a * Math.cos(o) + (1 - a) * Math.cos(n));
+  }
+  pintarRumbo();
+}
+
+function pedirBrujula() {
+  var D = window.DeviceOrientationEvent;
+  if (!D) { avisar('brujula', 'Este navegador no expone la brújula. Probá abriendo la página con Safari en el iPhone.'); return; }
+  if (typeof D.requestPermission === 'function') {
+    D.requestPermission().then(function (r) {
+      if (r === 'granted') escuchar();
+      else avisar('brujula', 'La brújula quedó sin permiso, así que la rosa se queda con el norte arriba. Para habilitarla: Ajustes → Apps → Safari → Movimiento y orientación.');
+    }).catch(function () {
+      avisar('brujula', 'No se pudo pedir el permiso de la brújula. Abrí la página directo en Safari, no dentro de otra app.');
+    });
+  } else {
+    escuchar();
+  }
+  function escuchar() {
+    window.addEventListener('deviceorientationabsolute', onOrientacion, true);
+    window.addEventListener('deviceorientation', onOrientacion, true);
+    setTimeout(function () {
+      if (!S.brujula) avisar('brujula', 'La brújula no responde. Movelo en forma de ocho para calibrarla, o revisá Ajustes → Privacidad y seguridad → Servicios de localización → Servicios del sistema → Calibración de la brújula.');
+    }, 3500);
+  }
+}
+
+function pedirUbicacion() {
+  if (!navigator.geolocation) { avisar('ubicacion', 'Sin ubicación no puedo traer el viento. Buscá tu ciudad a mano.', true); return; }
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    limpiar('ubicacion');
+    fijarPosicion(pos.coords.latitude, pos.coords.longitude);
+  }, function (err) {
+    avisar('ubicacion', err.code === 1
+      ? 'Sin permiso de ubicación no puedo saber qué viento te toca. Dalo en Ajustes → Apps → Safari → Ubicación, o buscá tu ciudad a mano.'
+      : 'No pude leer la ubicación. Buscá tu ciudad a mano.', true);
+  }, { enableHighAccuracy:false, timeout:12000, maximumAge:300000 });
+}
+
+function fijarPosicion(lat, lon) {
+  S.lat = lat; S.lon = lon;
+  S.dec = window.WMM ? WMM.declinacion(lat, lon) : 0;
+  guardar('pos', { lat:lat, lon:lon });
+  pintarPie();
+  if (S.viento) pintarViento();
+  traerViento();
+  nombrarLugar(lat, lon);
+}
+
+/* ---------- datos ---------- */
+function traerViento() {
+  if (S.lat === null) return;
+  $('recargar').classList.add('girando');
+  var url = 'https://api.open-meteo.com/v1/forecast' +
+    '?latitude=' + S.lat.toFixed(4) + '&longitude=' + S.lon.toFixed(4) +
+    '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m' +
+    '&hourly=wind_speed_10m,wind_direction_10m' +
+    '&forecast_hours=12&wind_speed_unit=kmh&timezone=auto';
+
+  fetch(url).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function (j) {
+    var c = j.current || {};
+    S.viento = {
+      dir: c.wind_direction_10m,
+      vel: c.wind_speed_10m,
+      raf: (typeof c.wind_gusts_10m === 'number') ? c.wind_gusts_10m : null,
+      temp:(typeof c.temperature_2m === 'number') ? c.temperature_2m : null,
+      hora: c.time || null
+    };
+    S.horas = [];
+    if (j.hourly && j.hourly.time) {
+      for (var i = 0; i < j.hourly.time.length && S.horas.length < 12; i++) {
+        if (typeof j.hourly.wind_direction_10m[i] !== 'number') continue;
+        S.horas.push({ t:j.hourly.time[i], dir:j.hourly.wind_direction_10m[i], vel:j.hourly.wind_speed_10m[i] });
+      }
+    }
+    guardar('viento', { v:S.viento, h:S.horas, ts:Date.now() });
+    limpiar('viento');
+    pintarViento(); pintarHoras();
+  }).catch(function () {
+    avisar('viento', 'No pude traer el viento ahora. La brújula sigue andando; probá de nuevo con el botón de arriba.');
+  }).then(function () {
+    $('recargar').classList.remove('girando');
+  });
+}
+
+function nombrarLugar(lat, lon) {
+  $('lugar').textContent = num(Math.abs(lat), 3) + '° ' + (lat < 0 ? 'S' : 'N') + '  ' +
+                           num(Math.abs(lon), 3) + '° ' + (lon < 0 ? 'O' : 'E');
+  fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat +
+        '&longitude=' + lon + '&localityLanguage=es')
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      var n = j.locality || j.city || j.principalSubdivision;
+      if (n) { S.lugar = n; $('lugar').textContent = n; }
+    }).catch(function () {});
+}
+
+function buscarCiudad(nombre) {
+  fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=es&name=' + encodeURIComponent(nombre))
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      if (!j.results || !j.results.length) { avisar('ubicacion', 'No encontré "' + nombre + '". Probá con otro nombre.', true); return; }
+      var r0 = j.results[0];
+      limpiar('ubicacion');
+      fijarPosicion(r0.latitude, r0.longitude);
+      S.lugar = r0.name; $('lugar').textContent = r0.name;
+    }).catch(function () { avisar('ubicacion', 'No pude buscar la ciudad ahora.', true); });
+}
+
+/* Los avisos se apilan por clave: que el viento cargue bien no puede tapar
+   un problema de brújula, y viceversa. */
+var AVISOS = {};
+function avisar(clave, texto, conBuscador) {
+  AVISOS[clave] = { texto:texto, buscador:!!conBuscador };
+  pintarAvisos();
+}
+function limpiar(clave) {
+  if (AVISOS[clave]) { delete AVISOS[clave]; pintarAvisos(); }
+}
+function pintarAvisos() {
+  var caja = $('aviso-texto'), claves = Object.keys(AVISOS);
+  caja.textContent = '';
+  claves.forEach(function (c, i) {
+    var p = document.createElement('div');
+    if (i) p.style.marginTop = '10px';
+    p.textContent = AVISOS[c].texto;
+    caja.appendChild(p);
+    if (AVISOS[c].buscador) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Buscar una ciudad';
+      b.onclick = function () {
+        var n = window.prompt('¿Qué ciudad?', S.lugar || 'Buenos Aires');
+        if (n) buscarCiudad(n);
+      };
+      caja.appendChild(b);
+    }
+  });
+  $('aviso').hidden = claves.length === 0;
+}
+
+/* ---------- arranque ---------- */
+dibujarCarta();
+document.body.classList.add('sin-brujula');
+lazo();
+
+S.unidad = leer('unidad') || 0;
+S.ajuste = leer('ajuste') || 0;
+$('ajuste').value = S.ajuste;
+$('ajuste-val').textContent = num(S.ajuste, 1) + '°';
+
+var guardadoPos = leer('pos'), guardadoViento = leer('viento');
+if (guardadoPos) {
+  S.lat = guardadoPos.lat; S.lon = guardadoPos.lon;
+  S.dec = window.WMM ? WMM.declinacion(S.lat, S.lon) : 0;
+  pintarPie();
+}
+if (guardadoViento && guardadoViento.v) {
+  S.viento = guardadoViento.v; S.horas = guardadoViento.h || [];
+  pintarViento(); pintarHoras();
+  $('sello').textContent = 'Último dato guardado · actualizando…';
+}
+
+$('btn-arranque').addEventListener('click', function () {
+  $('arranque').hidden = true;
+  S.pedido = true;
+  pedirBrujula();
+  pedirUbicacion();
+});
+
+$('recargar').addEventListener('click', function () {
+  if (S.lat === null) pedirUbicacion(); else traerViento();
+});
+
+function cambiarUnidad() {
+  S.unidad = (S.unidad + 1) % UNIDADES.length;
+  guardar('unidad', S.unidad);
+  pintarViento(); pintarHoras();
+}
+$('ficha-vel').addEventListener('click', cambiarUnidad);
+$('ficha-raf').addEventListener('click', cambiarUnidad);
+
+$('ajuste').addEventListener('input', function () {
+  S.ajuste = parseFloat(this.value);
+  $('ajuste-val').textContent = num(S.ajuste, 1) + '°';
+  guardar('ajuste', S.ajuste);
+});
+$('ajuste-cero').addEventListener('click', function () {
+  S.ajuste = 0; $('ajuste').value = 0; $('ajuste-val').textContent = '0,0°';
+  guardar('ajuste', 0);
+});
+
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && S.lat !== null && S.pedido) traerViento();
+});
+setInterval(function () { if (S.lat !== null && !document.hidden) traerViento(); }, 10 * 60 * 1000);
+
+})();
+</script>
+</body>
+</html>
