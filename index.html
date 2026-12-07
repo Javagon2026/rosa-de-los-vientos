@@ -131,7 +131,8 @@ body{margin:0;background:var(--ink);color:var(--chalk);font-family:var(--f-body)
     letter-spacing:.02em;color:var(--muted);margin-top:5px}
   .ficha.toque{cursor:pointer;-webkit-tap-highlight-color:transparent}
   .ficha.toque:active{background:var(--panel-2)}
-  .ficha.rafaga dd{color:var(--alert)}
+  .ficha.rafaga dd{color:var(--chalk)}
+  .ficha.rafaga.racheada dd{color:var(--alert)}
   .ficha.rumbo dd{color:var(--brass)}
   </style>
   <dl class="ficha toque" id="ficha-vel" title="Tocá para cambiar la unidad">
@@ -154,15 +155,29 @@ body{margin:0;background:var(--ink);color:var(--chalk);font-family:var(--f-body)
   </style>
 </p>
 
-<section class="nombre-viento" id="nombre-viento" hidden>
+<section class="proximo" id="proximo" hidden>
   <style>
-  .nombre-viento{display:flex;gap:12px;align-items:center;background:var(--panel);
-    border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:12px;padding:12px 14px}
-  .nombre-viento strong{font-family:var(--f-disp);font-weight:700;font-size:16px;letter-spacing:.04em;
-    color:var(--brass);display:block}
-  .nombre-viento span{font-size:13px;color:var(--muted);line-height:1.45}
+  .proximo{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--steel);
+    border-radius:12px;padding:11px 14px 13px}
+  .proximo.sev-media{border-left-color:var(--brass)}
+  .proximo.sev-alta{border-left-color:var(--alert)}
+  .px-cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+  .px-etq{font-family:var(--f-disp);font-weight:600;font-size:10px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--steel)}
+  .px-tag{font-family:var(--f-disp);font-weight:600;font-size:10.5px;letter-spacing:.09em;
+    text-transform:uppercase;padding:3px 7px;border-radius:5px;
+    background:var(--panel-2);border:1px solid var(--line);color:var(--muted)}
+  .px-tag.nombre{color:var(--brass);border-color:#4a3a1c}
+  .px-tag.racha{color:var(--alert);border-color:#4f2a1e}
+  .px-fuerte{margin:0;font-size:15px;line-height:1.35;color:var(--chalk);font-weight:500}
+  .proximo.sev-media .px-fuerte{color:var(--brass)}
+  .proximo.sev-alta .px-fuerte{color:var(--alert)}
+  .px-suave{margin:5px 0 0;font-size:13px;line-height:1.45;color:var(--muted)}
   </style>
-  <div><strong id="nv-titulo"></strong><span id="nv-texto"></span></div>
+  <div class="px-cab"><span class="px-etq">Lo que viene</span><span id="px-tags"></span></div>
+  <p class="px-fuerte" id="px-intensidad"></p>
+  <p class="px-suave" id="px-rotacion"></p>
+  <p class="px-suave" id="px-nota" hidden></p>
 </section>
 
 <section class="aviso" id="aviso" hidden>
@@ -276,10 +291,10 @@ function beaufort(kmh) {
 
 /* Vientos con nombre propio en el Río de la Plata y la Pampa. Solo dentro del país. */
 var VIENTOS = [
-  { d:[202.5,247.5], t:'Pampero', s:'Entra del sudoeste después de un frente. Seco, frío y de golpe: baja la temperatura y limpia el cielo.' },
-  { d:[112.5,157.5], t:'Sudestada', s:'Del sudeste sobre el Río de la Plata. Húmeda y persistente, empuja el agua contra la costa y suele traer lluvia.' },
-  { d:[337.5,360],   t:'Viento norte', s:'Del norte: cálido y húmedo, cargado. Suele anunciar inestabilidad antes de que rote al sur.' },
-  { d:[0,22.5],      t:'Viento norte', s:'Del norte: cálido y húmedo, cargado. Suele anunciar inestabilidad antes de que rote al sur.' }
+  { d:[202.5,247.5], t:'Pampero', s:'Seco y frío, entra de golpe y limpia el cielo.' },
+  { d:[112.5,157.5], t:'Sudestada', s:'Húmeda y persistente; empuja el agua del río contra la costa.' },
+  { d:[337.5,360],   t:'Viento norte', s:'Cálido y cargado; suele preceder la rotación al sur.' },
+  { d:[0,22.5],      t:'Viento norte', s:'Cálido y cargado; suele preceder la rotación al sur.' }
 ];
 function enArgentina(lat, lon) { return lat < -21 && lat > -56 && lon < -52 && lon > -74; }
 function vientoNombrado(dir, lat, lon) {
@@ -289,6 +304,65 @@ function vientoNombrado(dir, lat, lon) {
     if (d >= VIENTOS[i].d[0] && d < VIENTOS[i].d[1]) return VIENTOS[i];
   }
   return null;
+}
+
+/* "las 21:00" o "mañana a las 04:00": la ventana de 12 h cruza la medianoche. */
+function cuando(t) {
+  var d = new Date(t);
+  var hm = d.toLocaleTimeString('es-AR', { hour:'2-digit', minute:'2-digit', hour12:false });
+  return (d.toDateString() !== new Date().toDateString()) ? 'mañana a las ' + hm : 'las ' + hm;
+}
+
+/* Resume las próximas horas: a cuánto llega el viento y cuándo, si rota, y
+   qué tan fuerte se pone. El color de la franja sale de acá, no es decoración. */
+function resumenProximo() {
+  var v = S.viento;
+  if (!v || !S.horas.length) return null;
+  var u = UNIDADES[S.unidad], dec = u.k === 'kmh' ? 0 : 1;
+  var ahora = v.vel, i, h;
+  var pico = ahora, picoT = null, valle = ahora, valleT = null;
+  var picoRaf = (typeof v.raf === 'number') ? v.raf : 0;
+  var fin = null;
+
+  for (i = 0; i < S.horas.length; i++) {
+    h = S.horas[i];
+    if (typeof h.vel === 'number') {
+      if (h.vel > pico) { pico = h.vel; picoT = h.t; }
+      if (h.vel < valle) { valle = h.vel; valleT = h.t; }
+    }
+    if (typeof h.raf === 'number' && h.raf > picoRaf) picoRaf = h.raf;
+    if (typeof h.dir === 'number') fin = h;
+  }
+
+  var intensidad;
+  if (pico - ahora >= 6 && picoT) {
+    intensidad = 'Sube a ' + num(u.f(pico), dec) + ' ' + u.lbl + ' hacia ' + cuando(picoT);
+  } else if (ahora - valle >= 6 && valleT) {
+    intensidad = 'Afloja a ' + num(u.f(valle), dec) + ' ' + u.lbl + ' hacia ' + cuando(valleT);
+  } else {
+    intensidad = 'Se mantiene cerca de ' + num(u.f(ahora), dec) + ' ' + u.lbl;
+  }
+
+  var rotacion;
+  if (fin) {
+    var delta = ((fin.dir - v.dir + 540) % 360) - 180;
+    rotacion = (Math.abs(delta) >= 35)
+      ? 'Rota del ' + cardinal(v.dir) + ' al ' + cardinal(fin.dir) + ' hacia ' + cuando(fin.t)
+      : 'Sigue del ' + cardinal(v.dir) + ' hasta ' + cuando(fin.t);
+  } else {
+    rotacion = 'Sin pronóstico de rumbo para las próximas horas';
+  }
+
+  var n = beaufort(pico).n;
+  var racheado = (typeof v.raf === 'number' && v.vel >= 5 && v.raf / v.vel >= 1.5);
+
+  return {
+    intensidad: intensidad,
+    rotacion: rotacion,
+    sev: n >= 7 ? 'alta' : (n >= 5 ? 'media' : 'baja'),
+    racheado: racheado,
+    picoRaf: picoRaf
+  };
 }
 
 var UNIDADES = [
@@ -441,13 +515,28 @@ function pintarViento() {
   $('fuerza').innerHTML = '<b>Fuerza ' + b.n + '</b> · ' + b.txt;
   $('fuerza').hidden = false;
 
+  var r = resumenProximo();
   var nv = vientoNombrado(v.dir, S.lat, S.lon);
-  if (nv) {
-    $('nv-titulo').textContent = nv.t;
-    $('nv-texto').textContent = nv.s;
-    $('nombre-viento').hidden = false;
+
+  // El salmón de las ráfagas ahora significa algo: que el viento viene a golpes.
+  $('ficha-raf').classList.toggle('racheada', !!(r && r.racheado));
+
+  if (r) {
+    var caja = $('proximo');
+    caja.className = 'proximo sev-' + r.sev;
+    $('px-intensidad').textContent = r.intensidad;
+    $('px-rotacion').textContent = r.rotacion;
+
+    var tags = '';
+    if (nv) tags += '<span class="px-tag nombre">' + nv.t + '</span>';
+    if (r.racheado) tags += '<span class="px-tag racha">Racheado</span>';
+    $('px-tags').innerHTML = tags;
+
+    $('px-nota').textContent = nv ? nv.s : '';
+    $('px-nota').hidden = !nv;
+    caja.hidden = false;
   } else {
-    $('nombre-viento').hidden = true;
+    $('proximo').hidden = true;
   }
 
   if (v.hora) {
@@ -587,7 +676,7 @@ function traerViento() {
   var url = 'https://api.open-meteo.com/v1/forecast' +
     '?latitude=' + S.lat.toFixed(4) + '&longitude=' + S.lon.toFixed(4) +
     '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m' +
-    '&hourly=wind_speed_10m,wind_direction_10m' +
+    '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m' +
     '&forecast_hours=12&wind_speed_unit=kmh&timezone=auto';
 
   fetch(url).then(function (r) {
@@ -606,7 +695,8 @@ function traerViento() {
     if (j.hourly && j.hourly.time) {
       for (var i = 0; i < j.hourly.time.length && S.horas.length < 12; i++) {
         if (typeof j.hourly.wind_direction_10m[i] !== 'number') continue;
-        S.horas.push({ t:j.hourly.time[i], dir:j.hourly.wind_direction_10m[i], vel:j.hourly.wind_speed_10m[i] });
+        S.horas.push({ t:j.hourly.time[i], dir:j.hourly.wind_direction_10m[i], vel:j.hourly.wind_speed_10m[i],
+                       raf:(j.hourly.wind_gusts_10m || [])[i] });
       }
     }
     guardar('viento', { v:S.viento, h:S.horas, ts:Date.now() });
