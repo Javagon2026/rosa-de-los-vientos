@@ -168,14 +168,14 @@ body{margin:0;background:var(--ink);color:var(--chalk);font-family:var(--f-body)
     text-transform:uppercase;padding:3px 7px;border-radius:5px;
     background:var(--panel-2);border:1px solid var(--line);color:var(--muted)}
   .px-tag.nombre{color:var(--brass);border-color:#4a3a1c}
-  .px-tag.racha{color:var(--alert);border-color:#4f2a1e}
   .px-fuerte{margin:0;font-size:15px;line-height:1.35;color:var(--chalk);font-weight:500}
   .proximo.sev-media .px-fuerte{color:var(--brass)}
   .proximo.sev-alta .px-fuerte{color:var(--alert)}
   .px-suave{margin:5px 0 0;font-size:13px;line-height:1.45;color:var(--muted)}
   </style>
-  <div class="px-cab"><span class="px-etq">Lo que viene</span><span id="px-tags"></span></div>
+  <div class="px-cab"><span class="px-etq">Próximas 12 horas</span><span id="px-tags"></span></div>
   <p class="px-fuerte" id="px-intensidad"></p>
+  <p class="px-suave" id="px-rafagas" hidden></p>
   <p class="px-suave" id="px-rotacion"></p>
   <p class="px-suave" id="px-nota" hidden></p>
 </section>
@@ -336,21 +336,21 @@ function resumenProximo() {
 
   var intensidad;
   if (pico - ahora >= 6 && picoT) {
-    intensidad = 'Aumenta a ' + num(u.f(pico), dec) + ' ' + u.lbl + ' hacia ' + cuando(picoT);
+    intensidad = 'Viento sostenido: aumenta a ' + num(u.f(pico), dec) + ' ' + u.lbl + ' hacia ' + cuando(picoT);
   } else if (ahora - valle >= 6 && valleT) {
-    intensidad = 'Disminuye a ' + num(u.f(valle), dec) + ' ' + u.lbl + ' hacia ' + cuando(valleT);
+    intensidad = 'Viento sostenido: disminuye a ' + num(u.f(valle), dec) + ' ' + u.lbl + ' hacia ' + cuando(valleT);
   } else {
-    intensidad = 'Se mantiene constante en ' + num(u.f(ahora), dec) + ' ' + u.lbl;
+    intensidad = 'Viento sostenido: se mantiene en ' + num(u.f(ahora), dec) + ' ' + u.lbl;
   }
 
   var rotacion;
   if (fin) {
     var delta = ((fin.dir - v.dir + 540) % 360) - 180;
     rotacion = (Math.abs(delta) >= 35)
-      ? 'Rota del ' + cardinal(v.dir) + ' al ' + cardinal(fin.dir) + ' hacia ' + cuando(fin.t)
-      : 'Se mantiene del ' + cardinal(v.dir) + ' hasta ' + cuando(fin.t);
+      ? 'Rotación al sector ' + cardinal(fin.dir) + ' hacia ' + cuando(fin.t)
+      : 'Se mantiene del sector ' + cardinal(v.dir) + ' hasta ' + cuando(fin.t);
   } else {
-    rotacion = 'Sin pronóstico de rumbo para las próximas horas';
+    rotacion = 'Sin pronóstico de dirección para las próximas horas';
   }
 
   var n = beaufort(pico).n;
@@ -358,6 +358,7 @@ function resumenProximo() {
 
   return {
     intensidad: intensidad,
+    rafagas: picoRaf > 0 ? 'Ráfagas de hasta ' + num(u.f(picoRaf), dec) + ' ' + u.lbl : '',
     rotacion: rotacion,
     sev: n >= 7 ? 'alta' : (n >= 5 ? 'media' : 'baja'),
     racheado: racheado,
@@ -525,12 +526,10 @@ function pintarViento() {
     var caja = $('proximo');
     caja.className = 'proximo sev-' + r.sev;
     $('px-intensidad').textContent = r.intensidad;
+    $('px-rafagas').textContent = r.rafagas;
+    $('px-rafagas').hidden = !r.rafagas;
     $('px-rotacion').textContent = r.rotacion;
-
-    var tags = '';
-    if (nv) tags += '<span class="px-tag nombre">' + nv.t + '</span>';
-    if (r.racheado) tags += '<span class="px-tag racha">Racheado</span>';
-    $('px-tags').innerHTML = tags;
+    $('px-tags').innerHTML = nv ? '<span class="px-tag nombre">' + nv.t + '</span>' : '';
 
     $('px-nota').textContent = nv ? nv.s : '';
     $('px-nota').hidden = !nv;
