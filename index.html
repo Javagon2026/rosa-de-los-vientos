@@ -336,11 +336,11 @@ function resumenProximo() {
 
   var intensidad;
   if (pico - ahora >= 6 && picoT) {
-    intensidad = 'Sube a ' + num(u.f(pico), dec) + ' ' + u.lbl + ' hacia ' + cuando(picoT);
+    intensidad = 'Aumenta a ' + num(u.f(pico), dec) + ' ' + u.lbl + ' hacia ' + cuando(picoT);
   } else if (ahora - valle >= 6 && valleT) {
-    intensidad = 'Afloja a ' + num(u.f(valle), dec) + ' ' + u.lbl + ' hacia ' + cuando(valleT);
+    intensidad = 'Disminuye a ' + num(u.f(valle), dec) + ' ' + u.lbl + ' hacia ' + cuando(valleT);
   } else {
-    intensidad = 'Se mantiene cerca de ' + num(u.f(ahora), dec) + ' ' + u.lbl;
+    intensidad = 'Se mantiene constante en ' + num(u.f(ahora), dec) + ' ' + u.lbl;
   }
 
   var rotacion;
@@ -348,7 +348,7 @@ function resumenProximo() {
     var delta = ((fin.dir - v.dir + 540) % 360) - 180;
     rotacion = (Math.abs(delta) >= 35)
       ? 'Rota del ' + cardinal(v.dir) + ' al ' + cardinal(fin.dir) + ' hacia ' + cuando(fin.t)
-      : 'Sigue del ' + cardinal(v.dir) + ' hasta ' + cuando(fin.t);
+      : 'Se mantiene del ' + cardinal(v.dir) + ' hasta ' + cuando(fin.t);
   } else {
     rotacion = 'Sin pronóstico de rumbo para las próximas horas';
   }
